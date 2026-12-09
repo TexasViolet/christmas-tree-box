@@ -324,7 +324,7 @@
 <canvas id="snow"></canvas>
 
 <header class="hd">
-  <h1>圣诞树留言箱</h1>
+  <h1 id="title">圣诞树留言箱</h1>
   <p id="sub">把心愿挂上枝头，让它发光</p>
 </header>
 
@@ -442,8 +442,9 @@
     <h2>种一棵属于你的树</h2>
     <p class="tip">先挑一个颜色。种好之后把链接发给朋友，他们就能在上面挂心愿——挂的什么、谁挂的，你这边都看得见。</p>
     <div class="tree-colors" id="treeColors"></div>
-    <label>你的名字<span class="tip-inline">（可选，会显示在树名里）</span>
+    <label>你的名字<span class="tip-inline">（必填，树名会显示成「你的名字的树」）</span>
       <input id="ownerInput" maxlength="12" placeholder="比如：小鹿" autocomplete="off">
+      <span class="err" id="ownerErr"></span>
     </label>
     <div class="row">
       <button class="btn primary" id="createBtn">种下这棵树</button>
@@ -915,13 +916,16 @@
 
   function updateHeader(){
     var n = state.wishes.length;
-    var sub = $("#sub"), tip = $("#emptyTip"), hint = $("#hint");
+    var sub = $("#sub"), tip = $("#emptyTip"), hint = $("#hint"), h1 = $("#title");
     cntEl.textContent = n;
     if(state.tree){
-      var who = state.tree.owner_name ? state.tree.owner_name + " 的圣诞树" : "一棵圣诞树";
+      h1.textContent = (state.tree.owner_name || "无名") + "的树";
       sub.textContent = state.isOwner
         ? "这是你的树 · 已挂 " + n + " 个心愿"
-        : who + " · 已挂 " + n + " 个心愿";
+        : "已挂 " + n + " 个心愿";
+    } else {
+      h1.textContent = "圣诞树留言箱";
+      sub.textContent = "把心愿挂上枝头，让它发光";
     }
     tip.hidden = !(state.tree && n === 0);
     hint.hidden = !state.tree || n === 0;
@@ -1220,16 +1224,27 @@
   /* ================= 种树 ================= */
   function openCreate(){
     if(!state.user){ state.pendingAdd = false; openLogin(true); return; }
+    errText($("#ownerErr"), "");
+    var oi = $("#ownerInput");
+    if(!oi.value && state.user.name) oi.value = String(state.user.name).slice(0,12);
     openOverlay(createOverlay);
   }
+  $("#ownerInput").addEventListener("input", function(){ errText($("#ownerErr"), ""); });
   $("#createBtn").addEventListener("click", async function(){
     if(!state.user){ closeOverlay(createOverlay); openLogin(true); return; }
+    var name = $("#ownerInput").value.trim().slice(0,12);
+    if(!name){
+      errText($("#ownerErr"), "请先写下你的名字，树名会用它");
+      shake(createOverlay);
+      $("#ownerInput").focus();
+      return;
+    }
+    errText($("#ownerErr"), "");
     var btn = $("#createBtn");
     btn.disabled = true;
-    var name = $("#ownerInput").value.trim().slice(0,12);
     var id = genTreeId();
     var res = await cloud.database.from("xmas_trees")
-      .insert({ id: id, color: selectedTreeColor, owner_name: name || null }).select();
+      .insert({ id: id, color: selectedTreeColor, owner_name: name }).select();
     btn.disabled = false;
 
     if(res.error){
@@ -1255,7 +1270,7 @@
     state.tree = t;
     state.isOwner = !!state.user && !!t.owner_id && t.owner_id === uid();
     applyTreeColor(t.color || "mint");
-    document.title = (t.owner_name ? t.owner_name + " 的" : "") + "圣诞树 · 留言箱";
+    document.title = (t.owner_name || "无名") + "的树 · 圣诞树留言箱";
     try {
       state.wishes = await loadWishes(t.id);
     } catch(e){
