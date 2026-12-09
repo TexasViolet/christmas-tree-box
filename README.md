@@ -32,13 +32,19 @@ python -m http.server 8000
 # 打开 http://localhost:8000
 ```
 
+## 在线访问
+
+**https://texasviolet.github.io/christmas-tree-box/**
+
 ## 部署到 GitHub Pages
 
-仓库已内置 `.github/workflows/pages.yml`。推送到 `main` 后，工作流会自动构建并发布。
+采用**分支直出**（branch source）：Pages 直接发布 `main` 分支根目录，不需要 Actions，也没有构建步骤。
 
-若首次部署没有自动生效，去仓库 **Settings → Pages → Build and deployment**，把 **Source** 选为 **GitHub Actions**，再手动跑一次工作流（Actions → Deploy to GitHub Pages → Run workflow）。
+- 站点源：`main` 分支 `/` 根目录
+- 根目录的 `.nojekyll` 用于跳过 Jekyll 处理，保证原样输出
+- 往 `main` 推任何改动，Pages 会自动重新发布，一般 30 秒左右生效
 
-站点地址：`https://<你的用户名>.github.io/christmas-tree-box/`
+想把项目 fork 到自己账号下发布：推到自己的 `main` 后，去 **Settings → Pages → Build and deployment**，**Source** 选 `Deploy from a branch`，分支选 `main`、目录选 `/ (root)`，保存即可。
 
 ## 技术说明
 
