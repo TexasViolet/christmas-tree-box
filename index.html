@@ -104,6 +104,12 @@
   #tree .orn:focus{outline:none}
   #tree .orn:hover{filter:drop-shadow(0 0 8px rgba(255,240,190,.9))}
   #tree .orn.drop .item{animation:drop .8s cubic-bezier(.22,1.3,.5,1) both}
+  /* 封存期：挂饰照常挂在树上，只是蒙一层薄霜、点不开内容 */
+  #tree .orn.sealed:not(.drop) .item{opacity:.9;animation:sealedBreath 4.2s ease-in-out infinite}
+  @keyframes sealedBreath{
+    0%,100%{filter:drop-shadow(0 0 0 rgba(255,244,214,0))}
+    50%{filter:drop-shadow(0 0 5px rgba(255,244,214,.7))}
+  }
   @keyframes drop{
     0%{transform:translateY(-52px) scale(calc(var(--s,1) * .4));opacity:0}
     62%{transform:translateY(3px) scale(calc(var(--s,1) * 1.12));opacity:1}
@@ -206,6 +212,17 @@
   .wish-foot{display:flex;justify-content:space-between;align-items:center;
     font-size:11.5px;color:var(--plum-soft);letter-spacing:.08em;
     padding-top:14px;margin-bottom:18px;border-top:1px solid rgba(61,37,64,.1)}
+
+  /* 封存中的心愿卡：能点开，但只看到"封着" */
+  .wish-seal{margin:0 0 18px}
+  .seal-line{margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:7px;
+    font-size:15px;letter-spacing:.06em;color:#a8324a;font-weight:600;
+    font-family:"Songti SC","Noto Serif SC",Georgia,serif}
+  .seal-ico{font-size:12px;color:#e0a13c;animation:twinkle 2.6s ease-in-out infinite}
+  .seal-tip{margin:0;font-size:12px;line-height:1.85;letter-spacing:.06em;color:var(--plum-soft)}
+  .wish.sealed .wish-dot{filter:saturate(.55) brightness(1.06);opacity:.92;
+    box-shadow:0 6px 20px rgba(120,70,110,.18),0 0 0 5px rgba(255,255,255,.55)}
+  .wish.sealed .row{justify-content:center}
 
   .toast{
     position:fixed;left:50%;bottom:calc(116px + env(safe-area-inset-bottom));z-index:40;
@@ -533,8 +550,12 @@
 <div class="overlay" id="viewOverlay" hidden>
   <div class="card wish">
     <div class="wish-dot" id="wishDot"></div>
+    <div class="wish-seal" id="wishSeal" hidden>
+      <p class="seal-line"><span class="seal-ico" aria-hidden="true">✦</span><b id="sealCd">还剩 14 天 19 小时</b></p>
+      <p class="seal-tip">这条祝福还封在雪里<br>平安夜 20:00 一起打开</p>
+    </div>
     <p class="wish-text" id="wishText"></p>
-    <div class="wish-foot"><span id="wishName"></span><span id="wishDate"></span></div>
+    <div class="wish-foot" id="wishFoot"><span id="wishName"></span><span id="wishDate"></span></div>
     <p class="wish-vis" id="wishVis" hidden>🔒 只有树主能看到这条</p>
     <div class="row">
       <button class="btn danger" id="delBtn">取下</button>
@@ -928,6 +949,7 @@
   function renderOrnaments(newIdStr){
     var out = "", placed = [];
     var treeKey = state.tree ? state.tree.id : "none";
+    var locked = isLocked();
     state.wishes.forEach(function(w, idx){
       var key = String(w.id);
       var rnd = rngOf(hashStr(treeKey + ":" + key));
@@ -959,8 +981,9 @@
 
       out +=
         '<g class="orn-wrap" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')">' +
-          '<g class="orn' + (key === String(newIdStr) ? ' drop' : '') + '" data-id="' + key + '" tabindex="0" role="button" ' +
-             'aria-label="' + nm + ' 的心愿" style="--c:' + c + '">' +
+          '<g class="orn' + (key === String(newIdStr) ? ' drop' : '') + (locked ? ' sealed' : '') +
+             '" data-id="' + key + '" tabindex="0" role="button" ' +
+             'aria-label="' + (locked ? "已封存的祝福" : nm + " 的心愿") + '" style="--c:' + c + '">' +
             '<line class="string" x1="0" y1="0" x2="0" y2="' + strLen + '"/>' +
             '<g transform="translate(0,' + strLen + ')">' +
               '<g class="item" style="--s:' + s.toFixed(2) + '">' + body + '</g>' +
@@ -1012,19 +1035,16 @@
       }
     }
 
-    hint.hidden = locked || !state.tree || n === 0;
+    hint.hidden = !state.tree || n === 0;
+    hint.textContent = locked ? "轻点枝头的挂饰 · 平安夜 20:00 才能读到内容" : "轻点枝头的挂饰，读一读心愿";
     var counter = document.querySelector(".counter");
     if(counter) counter.hidden = !state.tree || locked || n === 0;
     syncStageTop();
   }
 
   function renderAll(newWishId){
-    if(isLocked()){
-      ornG.innerHTML = "";
-      cntEl.textContent = state.wishes.length;
-    } else {
-      renderOrnaments(newWishId);
-    }
+    // 封存期也把挂饰挂上树——看得见"有多少人写了"，只是点不开内容
+    renderOrnaments(newWishId);
     updateHeader();
   }
 
@@ -1196,16 +1216,29 @@
     for(var i=0;i<state.wishes.length;i++) if(String(state.wishes[i].id) === String(id)){ w = state.wishes[i]; break; }
     if(!w) return;
     currentWish = w;
+    var locked = isLocked();
     var type = SHAPES[w.style] ? w.style : "ball";
     var c = colorOf(w.color);
     var dot = $("#wishDot");
     dot.style.background = "none";
     dot.innerHTML = '<svg viewBox="-14 -14 28 28" width="42" height="42" aria-hidden="true">' + SHAPES[type](c) + '</svg>';
-    $("#wishText").textContent = w.body;
-    $("#wishName").textContent = "—— " + (w.name || "匿名");
-    $("#wishDate").textContent = fmtDate(w.created_at);
-    $("#wishVis").hidden = w.visibility !== "private";
-    $("#delBtn").hidden = !(state.user && w.owner_id && w.owner_id === uid());
+    // 封存期：卡片照常打开，只把正文、署名、日期换成一句"还封着"
+    viewOverlay.querySelector(".card").classList.toggle("sealed", locked);
+    $("#wishSeal").hidden = !locked;
+    $("#wishText").hidden = locked;
+    $("#wishFoot").hidden = locked;
+    if(locked){
+      $("#sealCd").textContent = countdownText();
+      $("#wishText").textContent = "";
+      $("#wishName").textContent = "";
+      $("#wishDate").textContent = "";
+    } else {
+      $("#wishText").textContent = w.body;
+      $("#wishName").textContent = "—— " + (w.name || "匿名");
+      $("#wishDate").textContent = fmtDate(w.created_at);
+    }
+    $("#wishVis").hidden = locked || w.visibility !== "private";
+    $("#delBtn").hidden = locked || !(state.user && w.owner_id && w.owner_id === uid());
     openOverlay(viewOverlay);
   }
   $("#closeView").addEventListener("click", function(){ closeOverlay(viewOverlay); });
@@ -1601,12 +1634,17 @@
     if(nowLocked !== lockState){
       lockState = nowLocked;
       renderAll();
+      // 卡片正好开着时跨过开启时刻：直接把内容换上来
+      if(!nowLocked && currentWish && !viewOverlay.hidden) openWish(currentWish.id);
       if(!nowLocked){ toast("平安夜到了，心愿亮起来了 ✦"); chime(); }
       return;
     }
     if(nowLocked && state.tree && !$("#emptyCard").hidden){
       var c = $("#ecCount");
       if(c) c.textContent = countdownText();
+    }
+    if(nowLocked && currentWish && !$("#wishSeal").hidden){
+      $("#sealCd").textContent = countdownText();
     }
   }
   setInterval(tick, 1000);
