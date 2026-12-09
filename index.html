@@ -237,7 +237,9 @@
   }
   .ec-title{margin:0 0 5px;font-size:13.5px;font-weight:600;letter-spacing:.06em;color:#a8324a;
     font-family:"Songti SC","Noto Serif SC",Georgia,serif}
-  .ec-text{margin:0;font-size:12px;line-height:1.7;color:var(--plum-soft)}
+  .ec-count{margin:7px 0 0;font-size:19px;font-weight:700;letter-spacing:.03em;color:#b8354c;
+    font-variant-numeric:tabular-nums;line-height:1.25}
+  .ec-text{margin:6px 0 0;font-size:12px;line-height:1.7;color:var(--plum-soft)}
   .ec-btn{margin-top:11px;font-size:12.5px;padding:8px 17px}
   body.is-empty #tree{max-height:52vh;transition:max-height .45s ease}
   @media (max-height:700px){ body.is-empty #tree{max-height:46vh} }
@@ -364,6 +366,7 @@
 <div class="stage">
   <div class="empty-card" id="emptyCard" hidden>
     <p class="ec-title" id="ecTitle">这棵树还是空的</p>
+    <p class="ec-count" id="ecCount" hidden></p>
     <p class="ec-text" id="ecText">发给朋友，让他们来挂第一个心愿</p>
     <button class="btn primary ec-btn" id="ecBtn" type="button">复制链接</button>
   </div>
@@ -451,11 +454,13 @@
   <div class="card">
     <h2>挂一个心愿</h2>
     <div class="styles" id="styles"></div>
-    <label>署名
-      <input id="nameInput" maxlength="12" placeholder="留个名字，或匿名" autocomplete="off">
+    <label>署名<span class="tip-inline">（必填）</span>
+      <input id="nameInput" maxlength="12" placeholder="留个名字，让树主知道是谁" autocomplete="off">
+      <span class="err" id="nameErr"></span>
     </label>
     <label>心愿
       <textarea id="textInput" maxlength="100" placeholder="愿来年……"></textarea>
+      <span class="err" id="textErr"></span>
     </label>
     <div class="vis-wrap">
       <span class="vis-label">谁能看到</span>
@@ -559,6 +564,21 @@
   };
   var MAX_WISHES = 200;
   var cloud = null;
+
+  /* 开启时间：平安夜 20:00（访客本地时间） */
+  var REVEAL_AT = new Date(2026, 11, 24, 20, 0, 0);
+  function isLocked(){ return Date.now() < REVEAL_AT.getTime(); }
+  function countdownText(){
+    var ms = REVEAL_AT.getTime() - Date.now();
+    if(ms <= 0) return "已经开启";
+    var d = Math.floor(ms / 86400000);
+    var h = Math.floor(ms % 86400000 / 3600000);
+    var m = Math.floor(ms % 3600000 / 60000);
+    var s = Math.floor(ms % 60000 / 1000);
+    if(d > 0) return "还剩 " + d + " 天 " + h + " 小时";
+    if(h > 0) return "还剩 " + h + " 小时 " + m + " 分";
+    return "还剩 " + m + " 分 " + s + " 秒";
+  }
 
   /* 树的颜色 */
   var TREE_COLORS = [
@@ -954,35 +974,55 @@
   function updateHeader(){
     var n = state.wishes.length;
     var sub = $("#sub"), hint = $("#hint"), h1 = $("#title");
+    var locked = isLocked();
     cntEl.textContent = n;
     if(state.tree){
       h1.textContent = (state.tree.owner_name || "无名") + "的树";
-      sub.textContent = state.isOwner
-        ? "这是你的树 · 已挂 " + n + " 个心愿"
-        : "已挂 " + n + " 个心愿";
+      sub.textContent = locked
+        ? "祝福已封存 · 平安夜 20:00 开启"
+        : (state.isOwner ? "这是你的树 · 已挂 " + n + " 个心愿" : "已挂 " + n + " 个心愿");
     } else {
       h1.textContent = "圣诞树留言箱";
       sub.textContent = "把心愿挂上枝头，让它发光";
     }
 
-    var empty = !!(state.tree && n === 0);
+    var showCard = !!(state.tree && (locked || n === 0));
     var card = $("#emptyCard");
-    card.hidden = !empty;
-    document.body.classList.toggle("is-empty", empty);
-    if(empty){
-      $("#ecTitle").textContent = state.isOwner ? "这棵树还是空的" : "还没有心愿";
-      $("#ecText").textContent = state.isOwner
-        ? "发给朋友，让他们来挂第一个心愿"
-        : "你可以挂上这棵树的第一个心愿";
-      $("#ecBtn").textContent = state.isOwner ? "复制链接" : "＋ 挂个心愿";
+    card.hidden = !showCard;
+    document.body.classList.toggle("is-empty", showCard);
+
+    if(showCard){
+      var ecT = $("#ecTitle"), ecC = $("#ecCount"), ecX = $("#ecText"), ecB = $("#ecBtn");
+      if(locked){
+        ecT.textContent = "平安夜 20:00 一起点亮";
+        ecC.hidden = false;
+        ecC.textContent = countdownText();
+        ecX.textContent = n > 0
+          ? (state.isOwner ? "已收到 " + n + " 个祝福，到点就能读到" : "已收到 " + n + " 个祝福，到点一起看")
+          : (state.isOwner ? "还没有人写，先把链接发出去" : "你可以先挂一个，到点一起看");
+        ecB.textContent = "＋ 挂个心愿";
+      } else {
+        ecT.textContent = state.isOwner ? "这棵树还是空的" : "还没有心愿";
+        ecC.hidden = true;
+        ecX.textContent = state.isOwner
+          ? "发给朋友，让他们来挂第一个心愿"
+          : "你可以挂上这棵树的第一个心愿";
+        ecB.textContent = state.isOwner ? "复制链接" : "＋ 挂个心愿";
+      }
     }
-    hint.hidden = !state.tree || n === 0;
+
+    hint.hidden = locked || !state.tree || n === 0;
     var counter = document.querySelector(".counter");
-    if(counter) counter.hidden = !state.tree || n === 0;
+    if(counter) counter.hidden = !state.tree || locked || n === 0;
   }
 
   function renderAll(newWishId){
-    renderOrnaments(newWishId);
+    if(isLocked()){
+      ornG.innerHTML = "";
+      cntEl.textContent = state.wishes.length;
+    } else {
+      renderOrnaments(newWishId);
+    }
     updateHeader();
   }
 
@@ -1053,14 +1093,18 @@
   var textInput = $("#textInput"), nameInput = $("#nameInput"), lenEl = $("#len");
   textInput.addEventListener("input", function(){
     lenEl.textContent = textInput.value.length + " / 100";
+    errText($("#textErr"), "");
   });
+  nameInput.addEventListener("input", function(){ errText($("#nameErr"), ""); });
 
   function openForm(){
+    errText($("#nameErr"), "");
+    errText($("#textErr"), "");
     nameInput.value = (state.user && state.user.name) ? String(state.user.name).slice(0,12) : "";
     textInput.value = "";
     lenEl.textContent = "0 / 100";
     openOverlay(formOverlay);
-    setTimeout(function(){ textInput.focus(); }, 260);
+    setTimeout(function(){ (nameInput.value ? textInput : nameInput).focus(); }, 260);
   }
 
   function shake(el){
@@ -1073,16 +1117,28 @@
 
   $("#addBtn").addEventListener("click", function(){
     if(!state.tree){ openCreate(); return; }
-    if(!state.user){ state.pendingAdd = true; openLogin(false); return; }
     openForm();
   });
   $("#cancelBtn").addEventListener("click", function(){ closeOverlay(formOverlay); });
 
   async function addWish(){
-    var text = textInput.value.trim();
-    if(!text){ shake(formOverlay); textInput.focus(); return; }
     if(!state.tree){ toast("先种一棵树吧"); return; }
-    if(!state.user){ closeOverlay(formOverlay); state.pendingAdd = true; openLogin(false); return; }
+    var nm = nameInput.value.trim();
+    var text = textInput.value.trim();
+    errText($("#nameErr"), "");
+    errText($("#textErr"), "");
+    if(!nm){
+      errText($("#nameErr"), "留个名字吧，让树主知道是谁写的");
+      shake(formOverlay);
+      nameInput.focus();
+      return;
+    }
+    if(!text){
+      errText($("#textErr"), "写一句吧，哪怕只是「圣诞快乐」");
+      shake(formOverlay);
+      textInput.focus();
+      return;
+    }
     if(state.wishes.length >= MAX_WISHES){ toast("枝头太满啦"); return; }
 
     var btn = $("#saveBtn");
@@ -1095,7 +1151,7 @@
       tree_id: state.tree.id,
       style: meta.id,
       color: meta.c,
-      name: (nameInput.value.trim() || "匿名").slice(0,12),
+      name: nm.slice(0,12),
       body: text.slice(0,100),
       visibility: selectedVis === "private" ? "private" : "public"
     }).select();
@@ -1110,7 +1166,10 @@
     closeOverlay(formOverlay);
     renderAll(row ? row.id : null);
     chime();
-    setTimeout(function(){ toast("心愿已挂上枝头 ✦"); }, 200);
+    setTimeout(function(){
+      toast(isLocked() ? "祝福已封存，平安夜 20:00 一起看"
+        : (selectedVis === "private" ? "已挂上，这条只有树主能看到" : "心愿已挂上枝头 ✦"));
+    }, 200);
   }
   $("#saveBtn").addEventListener("click", addWish);
   textInput.addEventListener("keydown", function(e){
@@ -1375,11 +1434,7 @@
 
   $("#ecBtn").addEventListener("click", function(){
     if(!state.tree) return;
-    if(!state.isOwner){
-      if(!state.user){ state.pendingAdd = true; openLogin(false); return; }
-      openForm();
-      return;
-    }
+    if(!state.isOwner){ openForm(); return; }
     var url = urlWithTree(state.tree.id);
     copy(url).then(function(ok){
       toast(ok ? "链接已复制，发给朋友就能挂心愿" : "复制失败，请手动复制地址栏");
@@ -1527,6 +1582,24 @@
     updateHeader();
     openLogin(true);
   }
+
+  /* 倒计时与到点自动开启 */
+  var lockState = null;
+  function tick(){
+    var nowLocked = isLocked();
+    if(lockState === null) lockState = nowLocked;
+    if(nowLocked !== lockState){
+      lockState = nowLocked;
+      renderAll();
+      if(!nowLocked){ toast("平安夜到了，心愿亮起来了 ✦"); chime(); }
+      return;
+    }
+    if(nowLocked && state.tree && !$("#emptyCard").hidden){
+      var c = $("#ecCount");
+      if(c) c.textContent = countdownText();
+    }
+  }
+  setInterval(tick, 1000);
 
   applyTreeColor("mint");
   buildPines();
