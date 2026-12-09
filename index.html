@@ -86,11 +86,13 @@
   }
 
   .stage{
-    position:fixed;left:0;right:0;bottom:15vh;z-index:5;
-    display:flex;justify-content:center;align-items:center;gap:16px;pointer-events:none;
+    position:fixed;left:0;right:0;
+    top:var(--stage-top,120px);
+    bottom:15vh;z-index:5;
+    display:flex;justify-content:center;align-items:flex-end;gap:16px;pointer-events:none;
   }
   #tree{
-    width:min(92vw,480px);max-height:68vh;overflow:visible;
+    width:min(92vw,480px);max-width:100%;max-height:100%;overflow:visible;
     user-select:none;pointer-events:none;
     filter:drop-shadow(0 18px 34px rgba(74,40,70,.26));
   }
@@ -224,7 +226,7 @@
   .wish-vis{margin:-6px 0 16px;text-align:center;font-size:11.5px;letter-spacing:.06em;color:#a8703f}
 
   .empty-card{
-    position:relative;flex:0 0 auto;pointer-events:auto;
+    position:relative;flex:0 0 auto;align-self:center;pointer-events:auto;
     width:min(74vw,240px);padding:14px 16px 15px;border-radius:16px;text-align:left;
     background:rgba(255,252,250,.95);border:1px solid rgba(255,255,255,.95);
     box-shadow:0 14px 34px rgba(70,36,64,.24);
@@ -241,8 +243,6 @@
     font-variant-numeric:tabular-nums;line-height:1.25}
   .ec-text{margin:6px 0 0;font-size:12px;line-height:1.7;color:var(--plum-soft)}
   .ec-btn{margin-top:11px;font-size:12.5px;padding:8px 17px}
-  body.is-empty #tree{max-height:52vh;transition:max-height .45s ease}
-  @media (max-height:700px){ body.is-empty #tree{max-height:46vh} }
 
   @media (min-width:861px){
     /* 卡片在左，右侧补一个等宽占位，让树保持在正中 */
@@ -250,7 +250,8 @@
   }
 
   @media (max-width:860px){
-    .stage{flex-direction:column;align-items:center;gap:12px}
+    .stage{flex-direction:column;justify-content:flex-end;align-items:center;gap:12px}
+    #tree{flex:0 1 auto;min-height:0}
     .empty-card{width:min(84vw,322px);text-align:center}
     .empty-card::after{
       right:auto;left:50%;top:auto;bottom:-6px;
@@ -1014,6 +1015,7 @@
     hint.hidden = locked || !state.tree || n === 0;
     var counter = document.querySelector(".counter");
     if(counter) counter.hidden = !state.tree || locked || n === 0;
+    syncStageTop();
   }
 
   function renderAll(newWishId){
@@ -1509,6 +1511,14 @@
     cv.style.width = W + "px"; cv.style.height = H + "px";
     ctx.setTransform(dpr,0,0,dpr,0,0);
     buildScene();
+    syncStageTop();
+  }
+  /* 舞台的上边界跟着标题的实际高度走，避免卡片/树顶到标题 */
+  function syncStageTop(){
+    var hd = document.querySelector(".hd");
+    if(!hd) return;
+    var b = hd.getBoundingClientRect().bottom;
+    document.documentElement.style.setProperty("--stage-top", Math.round(b + 12) + "px");
   }
   var t0 = performance.now();
   function frame(now){
