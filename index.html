@@ -87,7 +87,7 @@
 
   .stage{
     position:fixed;left:0;right:0;bottom:15vh;z-index:5;
-    display:flex;justify-content:center;align-items:flex-end;pointer-events:none;
+    display:flex;justify-content:center;align-items:center;gap:16px;pointer-events:none;
   }
   #tree{
     width:min(92vw,480px);max-height:68vh;overflow:visible;
@@ -223,6 +223,40 @@
   .vis-opt.sel{background:linear-gradient(180deg,#f6798f,#d8455f);color:#fff;font-weight:600}
   .wish-vis{margin:-6px 0 16px;text-align:center;font-size:11.5px;letter-spacing:.06em;color:#a8703f}
 
+  .empty-card{
+    position:relative;flex:0 0 auto;pointer-events:auto;
+    width:min(74vw,240px);padding:14px 16px 15px;border-radius:16px;text-align:left;
+    background:rgba(255,252,250,.95);border:1px solid rgba(255,255,255,.95);
+    box-shadow:0 14px 34px rgba(70,36,64,.24);
+  }
+  .empty-card::after{
+    content:"";position:absolute;right:-6px;top:50%;width:12px;height:12px;
+    transform:translateY(-50%) rotate(45deg);
+    background:rgba(255,252,250,.95);
+    border-top:1px solid rgba(255,255,255,.95);border-right:1px solid rgba(255,255,255,.95);
+  }
+  .ec-title{margin:0 0 5px;font-size:13.5px;font-weight:600;letter-spacing:.06em;color:#a8324a;
+    font-family:"Songti SC","Noto Serif SC",Georgia,serif}
+  .ec-text{margin:0;font-size:12px;line-height:1.7;color:var(--plum-soft)}
+  .ec-btn{margin-top:11px;font-size:12.5px;padding:8px 17px}
+  body.is-empty #tree{max-height:56vh;transition:max-height .45s ease}
+
+  @media (min-width:861px){
+    /* 卡片在左，右侧补一个等宽占位，让树保持在正中 */
+    body.is-empty .stage::after{content:"";flex:0 0 auto;width:240px}
+  }
+
+  @media (max-width:860px){
+    .stage{flex-direction:column;align-items:center;gap:12px}
+    .empty-card{width:min(84vw,322px);text-align:center}
+    .empty-card::after{
+      right:auto;left:50%;top:auto;bottom:-6px;
+      transform:translateX(-50%) rotate(45deg);
+      border:0;border-right:1px solid rgba(255,255,255,.95);
+      border-bottom:1px solid rgba(255,255,255,.95);
+    }
+  }
+
   .tip{margin:-8px 0 16px;font-size:12px;line-height:1.75;color:var(--plum-soft)}
   .err{display:block;margin-top:6px;font-size:11.5px;letter-spacing:.02em;color:#c33a54}
   .err:empty{display:none}
@@ -247,8 +281,6 @@
   .row.col .btn{justify-content:center}
   .mini{font-size:11.5px;letter-spacing:.06em;color:var(--plum-soft);text-align:center;margin:14px 0 0}
   .mini a{color:#b8354c;cursor:pointer;text-decoration:none;border-bottom:1px solid rgba(184,53,76,.35)}
-  .empty-tip{position:fixed;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom));z-index:8;
-    text-align:center;font-size:12px;letter-spacing:.1em;color:rgba(61,37,64,.55);padding:0 24px;line-height:1.9}
 
   @media (max-width:360px){.dock{gap:7px}.btn{padding:10px 15px;font-size:13px}}
   @media (prefers-reduced-motion:reduce){#tree .light{animation:none}}
@@ -329,6 +361,11 @@
 </header>
 
 <div class="stage">
+  <div class="empty-card" id="emptyCard" hidden>
+    <p class="ec-title" id="ecTitle">这棵树还是空的</p>
+    <p class="ec-text" id="ecText">发给朋友，让他们来挂第一个心愿</p>
+    <button class="btn primary ec-btn" id="ecBtn" type="button">复制链接</button>
+  </div>
   <svg id="tree" viewBox="0 0 400 540" role="img" aria-label="挂满心愿的雪松">
     <defs>
       <linearGradient id="mintA" x1=".2" y1="0" x2=".7" y2="1">
@@ -402,7 +439,6 @@
 
 <div class="hint" id="hint">轻点枝头的挂饰，读一读心愿</div>
 <p class="counter">枝头已挂着 <b id="cnt">0</b> 个心愿</p>
-<p class="empty-tip" id="emptyTip" hidden>这棵树还是空的<br>把链接发给朋友，让他们来挂第一个心愿</p>
 
 <div class="dock">
   <button class="btn primary" id="addBtn">＋ 挂个心愿</button>
@@ -916,7 +952,7 @@
 
   function updateHeader(){
     var n = state.wishes.length;
-    var sub = $("#sub"), tip = $("#emptyTip"), hint = $("#hint"), h1 = $("#title");
+    var sub = $("#sub"), hint = $("#hint"), h1 = $("#title");
     cntEl.textContent = n;
     if(state.tree){
       h1.textContent = (state.tree.owner_name || "无名") + "的树";
@@ -927,8 +963,21 @@
       h1.textContent = "圣诞树留言箱";
       sub.textContent = "把心愿挂上枝头，让它发光";
     }
-    tip.hidden = !(state.tree && n === 0);
+
+    var empty = !!(state.tree && n === 0);
+    var card = $("#emptyCard");
+    card.hidden = !empty;
+    document.body.classList.toggle("is-empty", empty);
+    if(empty){
+      $("#ecTitle").textContent = state.isOwner ? "这棵树还是空的" : "还没有心愿";
+      $("#ecText").textContent = state.isOwner
+        ? "发给朋友，让他们来挂第一个心愿"
+        : "你可以挂上这棵树的第一个心愿";
+      $("#ecBtn").textContent = state.isOwner ? "复制链接" : "＋ 挂个心愿";
+    }
     hint.hidden = !state.tree || n === 0;
+    var counter = document.querySelector(".counter");
+    if(counter) counter.hidden = !state.tree || n === 0;
   }
 
   function renderAll(newWishId){
@@ -1317,6 +1366,19 @@
   /* ================= 分享 ================= */
   $("#shareBtn").addEventListener("click", function(){
     if(!state.tree){ toast("先种一棵树吧"); return; }
+    var url = urlWithTree(state.tree.id);
+    copy(url).then(function(ok){
+      toast(ok ? "链接已复制，发给朋友就能挂心愿" : "复制失败，请手动复制地址栏");
+    });
+  });
+
+  $("#ecBtn").addEventListener("click", function(){
+    if(!state.tree) return;
+    if(!state.isOwner){
+      if(!state.user){ state.pendingAdd = true; openLogin(false); return; }
+      openForm();
+      return;
+    }
     var url = urlWithTree(state.tree.id);
     copy(url).then(function(ok){
       toast(ok ? "链接已复制，发给朋友就能挂心愿" : "复制失败，请手动复制地址栏");
