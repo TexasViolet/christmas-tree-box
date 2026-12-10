@@ -234,6 +234,24 @@
   }
   .toast.on{opacity:1;transform:translate(-50%,0)}
 
+  /* 连接状态小胶囊：慢网/失败时才有，点一下重试 */
+  .netpill{
+    position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(74px + env(safe-area-inset-bottom));z-index:41;
+    display:flex;align-items:center;gap:8px;appearance:none;cursor:default;
+    padding:8px 15px;border-radius:999px;border:1px solid rgba(255,225,170,.28);
+    background:rgba(61,37,64,.9);color:#ffe9c0;
+    font:inherit;font-size:12px;letter-spacing:.06em;
+    box-shadow:0 10px 26px rgba(60,30,55,.34);
+  }
+  .netpill[hidden]{display:none}
+  .netpill .np-dot{width:7px;height:7px;border-radius:50%;background:#f0c97a;
+    animation:npPulse 1.3s ease-in-out infinite}
+  .netpill.err{cursor:pointer;background:rgba(150,44,66,.94);border-color:rgba(255,200,200,.4);color:#fff2f2}
+  .netpill.err .np-dot{background:#ffd0d0;animation:none}
+  @keyframes npPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+  body.net-busy .hint,body.net-busy .counter{opacity:0;transition:opacity .2s}
+
   .vis-wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 14px}
   .vis-label{font-size:12px;letter-spacing:.08em;color:var(--plum-soft)}
   .vis{display:flex;gap:0;border:1px solid rgba(61,37,64,.13);border-radius:999px;overflow:hidden;background:#fff}
@@ -566,8 +584,11 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="sdk.js"></script>
-<script>if(!window.WorkBuddyCloud){document.write('<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"><\/script>');}</script>
+<button class="netpill" id="netPill" type="button" hidden>
+  <span class="np-dot" aria-hidden="true"></span><span id="netText">正在连接…</span>
+</button>
+
+<script src="sdk.js?v=6"></script>
 <script>
 (function(){
   "use strict";
@@ -674,13 +695,23 @@
   }
 
   /* 保留 sharecode 等既有参数，只替换 t */
+  var SHARE_CODE = "WPTS5ST6FC";
   function urlWithTree(id){
     var u;
     try { u = new URL(location.href); }
     catch(e){ return location.href; }
+    // 从镜像站或丢了 sharecode 的地址打开时，分享出去的必须是正式域名 + sharecode，
+    // 否则对方打开只会看到「链接不完整」
+    if(!/(^|\.)app\.workbuddy\.host$/i.test(u.hostname) || !u.searchParams.get("sharecode")){
+      try { u = new URL(CFG.endpoint + "/?sharecode=" + SHARE_CODE); } catch(e2){ return location.href; }
+    }
     if(id) u.searchParams.set("t", id);
     else u.searchParams.delete("t");
     return u.toString();
+  }
+  // 部分内置浏览器（微信/QQ 某些版本）对 replaceState 会抛 SecurityError，不能让它中断流程
+  function setUrl(id){
+    try { history.replaceState(null, "", urlWithTree(id)); } catch(e){}
   }
 
   var toastEl = $("#toast"), toastTimer;
@@ -691,6 +722,63 @@
     toastTimer = setTimeout(function(){ toastEl.classList.remove("on"); }, 2600);
   }
   function errText(el, msg){ if(el) el.textContent = msg || ""; }
+
+  /* ================= 连接状态：慢网提示 / 失败重试 ================= */
+  var netEl = $("#netPill"), netText = $("#netText"), netErr = false;
+  var booted = false, netTimer = 0;
+
+  netEl.addEventListener("click", function(){
+    if(netErr) location.reload();
+  });
+  function netShow(msg){
+    netErr = false;
+    netEl.classList.remove("err");
+    netText.textContent = msg || "正在连接…";
+    netEl.hidden = false;
+    document.body.classList.add("net-busy");
+  }
+  function netFail(msg){
+    netErr = true;
+    netEl.classList.add("err");
+    netText.textContent = msg || "网络不太好 · 点这里重试";
+    netEl.hidden = false;
+    document.body.classList.add("net-busy");
+  }
+  function netHide(){
+    netEl.hidden = true;
+    document.body.classList.remove("net-busy");
+  }
+
+  /* 任何请求都不能无限等——微信/QQ 内置浏览器里最容易卡死 */
+  function withTimeout(p, ms){
+    return new Promise(function(resolve, reject){
+      var done = false;
+      var t = setTimeout(function(){ if(!done){ done = true; reject(new Error("timeout")); } }, ms || 9000);
+      p.then(function(v){ if(done) return; done = true; clearTimeout(t); resolve(v); },
+             function(e){ if(done) return; done = true; clearTimeout(t); reject(e); });
+    });
+  }
+
+  /* SDK 兜底：只重试同源 sdk.js（带缓存戳），不走 CDN——国内微信里 CDN 基本连不上 */
+  function ensureSdk(){
+    if(window.WorkBuddyCloud) return Promise.resolve(true);
+    return new Promise(function(resolve){
+      var tries = 0;
+      (function attempt(){
+        tries++;
+        var s = document.createElement("script");
+        s.src = "sdk.js?r=" + tries + "&t=" + Date.now();
+        s.async = false;
+        s.onload = function(){ resolve(!!window.WorkBuddyCloud); };
+        s.onerror = function(){
+          if(tries < 3) setTimeout(attempt, 600);
+          else resolve(false);
+        };
+        document.head.appendChild(s);
+      })();
+    });
+  }
+
 
   /* ================= 树体 ================= */
   var CX = 200;
@@ -1404,7 +1492,7 @@
     state.wishes = [];
     state.isOwner = true;
     closeOverlay(createOverlay);
-    history.replaceState(null, "", urlWithTree(tree.id));
+    setUrl(tree.id);
     await enterTree(tree);
     toast("树种好了，把链接发给朋友吧");
   });
@@ -1416,10 +1504,12 @@
     applyTreeColor(t.color || "mint");
     document.title = (t.owner_name || "无名") + "的树 · 圣诞树留言箱";
     try {
-      state.wishes = await loadWishes(t.id);
+      state.wishes = await withTimeout(loadWishes(t.id), 9000);
     } catch(e){
       state.wishes = [];
-      toast("心愿加载失败，请刷新");
+      netFail("心愿没加载出来 · 点这里重试");
+      renderAll();
+      return;
     }
     renderAll();
   }
@@ -1444,7 +1534,7 @@
     closeOverlay(accountOverlay);
     var mine = state.isOwner ? state.tree : await findMyTree();
     if(mine){
-      history.replaceState(null, "", urlWithTree(mine.id));
+      setUrl(mine.id);
       await enterTree(mine);
     } else {
       openCreate();
@@ -1597,34 +1687,55 @@
   }
 
   async function boot(){
-    if(!initCloud()){ showFatal("加载失败，请检查网络后刷新"); return; }
+    netTimer = setTimeout(function(){ if(!booted) netShow("正在连接…"); }, 1200);
+    var ok = true;
+    try{
+      var sdkOk = await ensureSdk();
+      if(!sdkOk || !initCloud()){ ok = false; return; }
 
-    await refreshSession();
+      await withTimeout(refreshSession(), 9000).catch(function(){ state.user = null; });
 
-    var qid = "";
-    try { qid = new URLSearchParams(location.search).get("t") || ""; } catch(e){}
+      var qid = "";
+      try { qid = new URLSearchParams(location.search).get("t") || ""; } catch(e){}
 
-    if(qid){
-      try {
-        var t = await loadTree(qid);
-        if(t){ await enterTree(t); return; }
-        toast("这棵树不存在了");
-      } catch(e){
-        toast("加载失败，请刷新重试");
+      if(qid){
+        try {
+          var t = await withTimeout(loadTree(qid), 9000);
+          if(t){ await enterTree(t); return; }
+          toast("这棵树不存在了");
+        } catch(e){
+          netFail("加载超时 · 点这里重试");
+          return;
+        }
       }
-    }
 
-    if(state.user){
-      var mine = null;
-      try { mine = await findMyTree(); } catch(e){}
-      if(mine){ await enterTree(mine); return; }
-      openCreate();
-      return;
-    }
+      if(state.user){
+        var mine = null;
+        try { mine = await withTimeout(findMyTree(), 9000); } catch(e){}
+        if(mine){ await enterTree(mine); return; }
+        openCreate();
+        return;
+      }
 
-    updateHeader();
-    openLogin(true);
+      updateHeader();
+      openLogin(true);
+    } catch(e){
+      ok = false;
+    } finally {
+      booted = true;
+      clearTimeout(netTimer);
+      if(ok && !netErr) netHide();
+      else if(!netErr) netFail("加载失败 · 点这里重试");
+    }
   }
+
+  /* 兜底：脚本报错/未捕获异常时，至少让人能点重试，而不是白屏 */
+  window.addEventListener("error", function(){
+    if(!booted){ booted = true; clearTimeout(netTimer); netFail("加载失败 · 点这里重试"); }
+  });
+  window.addEventListener("unhandledrejection", function(){
+    if(!booted){ booted = true; clearTimeout(netTimer); netFail("加载失败 · 点这里重试"); }
+  });
 
   /* 倒计时与到点自动开启 */
   var lockState = null;
